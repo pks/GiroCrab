@@ -80,6 +80,7 @@ ApplicationWindow {
             Action { text: qsTr("Bank hinzufügen …"); enabled: AppModel.isUnlocked; onTriggered: AppModel.showAddBank = true }
             Action { text: qsTr("Neues Darlehen …"); enabled: AppModel.isUnlocked; onTriggered: AppModel.openLoanEditor("create") }
             Action { text: qsTr("Neues Sachwerte-Konto …"); enabled: AppModel.isUnlocked; onTriggered: AppModel.createTangibleAccount() }
+            Action { text: qsTr("Neuer Depot-Bestand …"); enabled: AppModel.isUnlocked; onTriggered: ManualDepot.openNewDepot() }
             Action { text: qsTr("Neues Offline-Konto …"); enabled: AppModel.isUnlocked; onTriggered: OfflineAccounts.openNewAccount() }
             Action { text: qsTr("Neue Hauptkategorie …"); enabled: AppModel.isUnlocked; onTriggered: AppModel.newCategoryRequest = { parent: null } }
             AppMenuSeparator {}
@@ -655,6 +656,8 @@ ApplicationWindow {
     // Offline accounts (OfflineAccountsUI.swift › offlineAccountSheets)
     Loader { active: OfflineAccounts.bookingRequest !== null; sourceComponent: Component { ManualBookingSheet {} } }
     OfflineAccountSheets {}
+    // Manual depot positions (ManualDepotUI.swift › manualDepotSheets, #867)
+    ManualDepotSheets {}
 
     // MARK: account groups & command palette (AccountGroupsUI.swift, CommandPalette.swift)
     AccountGroupDialogs {}

@@ -2107,6 +2107,10 @@ vault_methods! {
     set_asset_value(item_id, date, value_cents) delete_asset_value(item_id, date)
     sell_asset(item_id, date, count, price_cents) set_asset_price(symbol, date, price_cents)
     asset_price_on(symbol, date) asset_unit_value_on(item_id, date) asset_item_history(item_id)
+    // --- Depot-Positionen von Hand (ManualDepotUI.swift, #867) ---
+    create_manual_depot(name) list_manual_depot_ids() list_manual_positions(account_id)
+    save_manual_position(account_id, previous_isin, isin, name, quantity, purchase_price_cents, price_cents)
+    delete_manual_position(account_id, isin) refresh_manual_prices()
     // --- loans / opening balance ---
     list_manual_loans() list_loan_links() create_manual_loan(setup)
     update_manual_loan(account_id, setup) preview_manual_loan(account_id, setup, limit)
@@ -4826,6 +4830,66 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// Depot-Positionen von Hand (#867): the depot of the demo vault prices the same ISIN.
+    #[test]
+    fn manual_depot_calls() {
+        let path =
+            std::env::temp_dir().join(format!("girocrab-manual-{}.girocrab", std::process::id()));
+        let v = Vault::open(path.display().to_string(), vec![6; 32]).unwrap();
+        v.seed_demo_data().unwrap();
+        let call = |m: &str, a: Value| {
+            dispatch_vault(&v, m, &a)
+                .unwrap()
+                .unwrap_or_else(|e| panic!("{m}: {e}"))
+        };
+        let depot = call("create_manual_depot", json!({ "name": "Depot im Ausland" }));
+        assert!(
+            call("list_manual_depot_ids", json!({}))
+                .as_array()
+                .unwrap()
+                .contains(&depot)
+        );
+        call(
+            "save_manual_position",
+            json!({ "account_id": depot, "previous_isin": null, "isin": "IE00BK5BQT80",
+                "name": "", "quantity": 12.0, "purchase_price_cents": 9610, "price_cents": null }),
+        );
+        let positions = call("list_manual_positions", json!({ "account_id": depot }));
+        let positions = positions.as_array().unwrap();
+        assert_eq!(positions.len(), 1);
+        // the demo depot holds this ISIN at 107,00 € per piece
+        assert_eq!(positions[0]["isin"], "IE00BK5BQT80");
+        assert_eq!(positions[0]["price_cents"], json!(10700));
+        assert_eq!(positions[0]["value_cents"], json!(128_400));
+        assert!(positions[0]["price_source"].is_string());
+        assert_eq!(call("refresh_manual_prices", json!({})), json!(1));
+        // an ISIN no depot of this vault reports keeps the price typed in
+        call(
+            "save_manual_position",
+            json!({ "account_id": depot, "previous_isin": null, "isin": "LU0360863863",
+                "name": "Geldmarkt", "quantity": 3.0, "purchase_price_cents": null, "price_cents": 1234 }),
+        );
+        let held = call("list_manual_positions", json!({ "account_id": depot }));
+        let held = held.as_array().unwrap();
+        assert_eq!(held.len(), 2);
+        let own = held.iter().find(|p| p["isin"] == "LU0360863863").unwrap();
+        assert_eq!(own["price_cents"], json!(1234));
+        assert_eq!(own["price_source"], json!(""));
+        call(
+            "delete_manual_position",
+            json!({ "account_id": depot, "isin": "IE00BK5BQT80" }),
+        );
+        assert_eq!(
+            call("list_manual_positions", json!({ "account_id": depot }))
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(call("refresh_manual_prices", json!({})), json!(0));
         let _ = std::fs::remove_file(path);
     }
 

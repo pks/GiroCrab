@@ -55,6 +55,7 @@ Sheet {
         add(qsTr("Neue Hauptkategorie"), action, "plus.square", () => m.newCategoryRequest = { parent: null })
         add(qsTr("Neues Darlehen"), action, "car", () => m.openLoanEditor("create"))
         add(qsTr("Neues Sachwerte-Konto"), action, "diamond", () => m.createTangibleAccount())
+        add(qsTr("Neuer Depot-Bestand"), action, "chart.line.uptrend.xyaxis", () => ManualDepot.openNewDepot())
         add(qsTr("Neues Offline-Konto"), action, "banknote", () => OfflineAccounts.openNewAccount())
         if (OfflineAccounts.canAddManualBooking)
             add(qsTr("Neue Buchung"), action + " · " + Fmt.keys("Strg+Alt+N"), "plus", () => OfflineAccounts.openManualBooking())

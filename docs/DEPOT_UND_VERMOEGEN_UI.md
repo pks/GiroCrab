@@ -46,7 +46,8 @@ gleich anfühlen:
    im Abruf-Protokoll (nur Anzahlen, keine Kürzel).
    Der Einstandskurs eines Crypto-Bestands nimmt beliebig viele Nachkommastellen an und wird ungerundet
    gespeichert; der Core rechnet Gewinn und Verlust mit diesem Wert.
-   Ein manuelles Depot (#867, `ManualDepotUI.swift`, angelegt über Ablage und Sidebar › „Neuer Depot-Bestand …“)
+   Ein manuelles Depot (#867, `ManualDepotUI.swift`, `qml/ManualDepot.qml` und `qml/ManualDepotSheets.qml`
+   unter Linux, `ui/manual_depot_dialog.slint` unter Windows; angelegt über Ablage und Sidebar › „Neuer Depot-Bestand …“)
    ist dasselbe Muster für Wertpapiere mit ISIN: „Position hinzufügen …“ und „Kurse übernehmen“ über der
    Tabelle, „Position bearbeiten …“ und „Position löschen …“ im Kontextmenü. Gefragt werden ISIN
    (Luhn-Prüfung), Name (optional), Stückzahl, Einstandskurs und der Kurs pro Stück. Das Kursfeld ist immer

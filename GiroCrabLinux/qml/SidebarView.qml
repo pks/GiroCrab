@@ -495,6 +495,7 @@ Rectangle {
         id: addMenu
         AppMenuItem { text: qsTr("Neues Konto …"); icon.name: SF.icon("building.columns"); onTriggered: AppModel.showAddBank = true }
         AppMenuItem { text: qsTr("Neues Offline-Konto …"); icon.name: SF.icon("banknote"); onTriggered: OfflineAccounts.openNewAccount() }
+        AppMenuItem { text: qsTr("Neuer Depot-Bestand …"); icon.name: SF.icon("chart.line.uptrend.xyaxis"); onTriggered: ManualDepot.openNewDepot() }
         AppMenuItem { text: qsTr("Neue Kontengruppe …"); icon.name: SF.icon("folder.badge.plus")
                       onTriggered: AppModel.groupDialog = { kind: "create", movingAccount: null, parent: null } }
         AppMenuSeparator {}

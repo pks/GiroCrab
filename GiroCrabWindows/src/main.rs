@@ -25,6 +25,7 @@ mod manage;
 mod manage_ui;
 mod mandates_ui;
 mod mandates_view;
+mod manual_depot_ui;
 mod nav;
 mod offline;
 mod offline_ui;
@@ -2817,6 +2818,7 @@ fn main() -> Result<(), slint::PlatformError> {
             cashflow_view::render(&win, privacy_on(&win));
             apply_transfer_rule(&win, win.get_tr_account_index());
             offline_ui::sync_mask(&win);
+            manual_depot_ui::sync_mask(&win);
         });
     }
     {
@@ -2975,6 +2977,7 @@ fn main() -> Result<(), slint::PlatformError> {
             win.set_has_inspector(false);
             views_ui::on_lock(&win);
             offline_ui::reset(&win);
+            manual_depot_ui::reset(&win);
             win.set_first_run(false);
         });
     }
@@ -3294,6 +3297,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     manage_ui::wire(&win, vault.clone());
     offline_ui::wire(&win, &vault);
+    manual_depot_ui::wire(&win, &vault);
     views_ui::wire(&win, vault.clone());
 
     if demo_mode {

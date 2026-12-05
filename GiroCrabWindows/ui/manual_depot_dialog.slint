@@ -1,0 +1,116 @@
+// Depot positions kept by hand (#867), the Mac Vorbild is ManualDepotUI.swift: a depot without a
+// bank connection whose pieces are typed in. State and callbacks live in `ManualDepotState`;
+// manual_depot_ui.rs fills the form and runs every vault call on a worker thread. No price is
+// fetched: a position is valued by the connected depot that reports the same ISIN.
+import { Button, LineEdit } from "std-widgets.slint";
+
+export global ManualDepotState {
+    in-out property <bool> open: false;
+    // 0 = new depot, 1 = add position, 2 = edit position, 3 = delete question
+    in-out property <int> mode: 0;
+    in-out property <bool> busy: false;
+    in-out property <bool> mask: false;
+    in-out property <string> depot-name;
+    in-out property <string> isin;
+    in-out property <string> label;
+    in-out property <string> quantity;
+    in-out property <string> purchase;
+    in-out property <string> price;
+    in property <string> status;
+    callback create-depot();
+    callback save-position();
+    callback delete-position();
+    callback close();
+}
+
+export component ManualDepotPanel inherits VerticalLayout {
+    in property <color> ink;
+    in property <color> muted;
+    in property <color> negative;
+    callback close();
+    spacing: 10px;
+
+    Text {
+        text: ManualDepotState.mode == 0 ? "Neuer Depot-Bestand"
+              : ManualDepotState.mode == 3 ? "Position löschen?"
+              : ManualDepotState.mode == 2 ? "Position bearbeiten"
+              : "Position hinzufügen";
+        font-size: 18px; font-weight: 700; color: root.ink;
+    }
+    if ManualDepotState.mode == 0: VerticalLayout {
+        spacing: 8px;
+        Text { text: "Name"; font-size: 11px; color: root.muted; }
+        LineEdit {
+            placeholder-text: "z. B. Depot im Ausland";
+            text <=> ManualDepotState.depot-name;
+            input-type: ManualDepotState.mask ? InputType.password : InputType.text;
+            accepted => { ManualDepotState.create-depot(); }
+        }
+        Text {
+            text: "Ein Depot ohne Bankzugang. Die Stückzahl tragen Sie ein; den Kurs nimmt GiroCrab aus dem Depot, das dieselbe ISIN hat.";
+            color: root.muted; font-size: 11px; wrap: word-wrap;
+        }
+    }
+    if ManualDepotState.mode == 3: Text {
+        text: "Die Position wird aus dem Depot entfernt.";
+        color: root.muted; font-size: 11px; wrap: word-wrap;
+    }
+    if ManualDepotState.mode == 1 || ManualDepotState.mode == 2: VerticalLayout {
+        spacing: 8px;
+        Text { text: "ISIN"; font-size: 11px; color: root.muted; }
+        LineEdit {
+            placeholder-text: "z. B. IE00BK5BQT80";
+            text <=> ManualDepotState.isin;
+            input-type: ManualDepotState.mask ? InputType.password : InputType.text;
+            accepted => { ManualDepotState.save-position(); }
+        }
+        Text { text: "Name"; font-size: 11px; color: root.muted; }
+        LineEdit {
+            placeholder-text: "optional, sonst aus dem Depot";
+            text <=> ManualDepotState.label;
+            input-type: ManualDepotState.mask ? InputType.password : InputType.text;
+            accepted => { ManualDepotState.save-position(); }
+        }
+        Text { text: "Stückzahl"; font-size: 11px; color: root.muted; }
+        LineEdit {
+            placeholder-text: "z. B. 12";
+            text <=> ManualDepotState.quantity;
+            input-type: ManualDepotState.mask ? InputType.password : InputType.text;
+            accepted => { ManualDepotState.save-position(); }
+        }
+        Text { text: "Einstandskurs pro Stück (EUR, optional)"; font-size: 11px; color: root.muted; }
+        LineEdit {
+            placeholder-text: "z. B. 150,00";
+            text <=> ManualDepotState.purchase;
+            input-type: ManualDepotState.mask ? InputType.password : InputType.text;
+            accepted => { ManualDepotState.save-position(); }
+        }
+        Text { text: "Kurs pro Stück (EUR, nur ohne Depot mit dieser ISIN)"; font-size: 11px; color: root.muted; }
+        LineEdit {
+            placeholder-text: "z. B. 167,96";
+            text <=> ManualDepotState.price;
+            input-type: ManualDepotState.mask ? InputType.password : InputType.text;
+            accepted => { ManualDepotState.save-position(); }
+        }
+        Text {
+            text: "Hat ein verbundenes Depot diese ISIN, ersetzt dessen EUR-Kurs die eigene Eingabe.";
+            color: root.muted; font-size: 11px; wrap: word-wrap;
+        }
+    }
+    if ManualDepotState.status != "": Text { text: ManualDepotState.status; color: root.negative; font-size: 12px; wrap: word-wrap; }
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle { horizontal-stretch: 1; }
+        Button { text: "Abbrechen"; clicked => { ManualDepotState.close(); } }
+        Button {
+            text: ManualDepotState.mode == 0 ? "Anlegen" : ManualDepotState.mode == 3 ? "Löschen" : "Speichern";
+            primary: true;
+            enabled: !ManualDepotState.busy;
+            clicked => {
+                if (ManualDepotState.mode == 0) { ManualDepotState.create-depot(); }
+                else if (ManualDepotState.mode == 3) { ManualDepotState.delete-position(); }
+                else { ManualDepotState.save-position(); }
+            }
+        }
+    }
+}

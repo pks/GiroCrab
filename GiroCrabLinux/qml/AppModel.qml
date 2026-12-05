@@ -577,6 +577,7 @@ QtObject {
         ++loanGeneration; loans = []; loanLinks = ({}); loanEditor = null; openingBalanceRequest = null
         tangibleAccountIDs = ({}); assetItemsByAccount = ({}); selectedAssetItemID = null; selectedAssetHistory = []
         assetEditor = null; assetAction = null
+        manualDepotIDs = ({}); ManualDepot.editor = null; ManualDepot.deleting = null; ManualDepot.refreshing = false
         newCategoryRequest = null   // may carry this vault's bookings
         splitCategoryRequest = null  // so may this
     }
@@ -647,7 +648,8 @@ QtObject {
         if (!vaultLoaded) return
         if (then) afterAccountsQueue.push({ key: null, fn: then })
         loadOffMain("accounts", () => [["list_account_groups"], ["list_user_groups"], ["list_bank_connections"],
-                                       ["list_tangible_account_ids"], ["list_all_asset_items"]], r => {
+                                       ["list_tangible_account_ids"], ["list_all_asset_items"],
+                                       ["list_manual_depot_ids"]], r => {
             groups = r[0]
             userGroups = r[1]
             connections = r[2]
@@ -661,6 +663,7 @@ QtObject {
                 sidebarSelection = "all"
             rebuildAccountIndex()
             applyAssets(r[3], r[4])
+            applyManualDepots(r[5])
             accountsLoaded = true
             // After unlocking or a sync: a transfer link that came meanwhile.
             resumePaymentLink()
@@ -3029,6 +3032,13 @@ QtObject {
         reloadSelectedAssetHistory()
     }
     function isTangible(accountID) { return !!tangibleAccountIDs[accountID] }
+    /// Manual depots (#867): securities depots the user keeps by hand, loaded with the accounts.
+    property var manualDepotIDs: ({})
+    function applyManualDepots(ids) {
+        const set = {}
+        for (const id of ids) set[id] = true
+        manualDepotIDs = set
+    }
     function assetItems(accountID) { return assetItemsByAccount[accountID] || [] }
     function assetItem(itemID) {
         for (const id in assetItemsByAccount) { const it = assetItemsByAccount[id].find(x => x.id === itemID); if (it) return it }

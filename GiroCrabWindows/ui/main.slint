@@ -8,12 +8,14 @@ import { GroupsState, GroupsPanel } from "groups_dialog.slint";
 import { AssetsState, AssetsLoansPanel } from "assets_loans_dialog.slint";
 import { MandatesState, MdRow, MandatesPanel } from "mandates_dialog.slint";
 import { SettingsImportState, SiRow, SettingsImportPanel } from "settings_import_dialog.slint";
+import { ManualDepotState, ManualDepotPanel } from "manual_depot_dialog.slint";
 import { AmountFilterButton, AmountFilterRow } from "amount_filter.slint";
 export { GroupsState }
 export { SettingsImportState, SiRow }
 export { UpdateState } from "updates.slint";
 export { AssetsState }
 export { MandatesState, MdRow }
+export { ManualDepotState }
 export { RecLine }
 
 export struct AccountRow { id: int, name: string, bank: string, iban: string, header: string, monogram: string, dot: color, balance: string, currency: string, negative: bool, archived: bool }
@@ -1013,6 +1015,15 @@ export component MainWindow inherits Window {
     callback view-changed();
     // Depot view: writes the active tab as CSV (depot_export_ui.rs).
     callback depot-export-csv();
+    // Depot positions kept by hand (#867): the bar above the positions and its dialog
+    // (manual_depot_dialog.slint / manual_depot_ui.rs).
+    in-out property <bool> depot-manual: false;
+    callback depot-add-position();
+    callback manual-depot-new();
+    callback depot-edit-position(int);
+    callback depot-delete-position(int);
+    callback depot-refresh-prices();
+    callback manual-depot-close();
     callback table-select(int);
     in property <[string]> doc-accounts;
     in-out property <int> doc-account-index: 0;
@@ -2080,6 +2091,24 @@ export component MainWindow inherits Window {
                     spacing: 6px;
                     SegButton { text: "Positionen"; checked: root.depot-tab == 0; clicked => { root.depot-tab = 0; root.view-changed(); } }
                     SegButton { text: "Aktivitäten"; checked: root.depot-tab == 1; clicked => { root.depot-tab = 1; root.view-changed(); } }
+                    // A depot without a connection (#867): positions are typed, its price comes from
+                    // the depot that reports the same ISIN.
+                    if root.depot-manual && root.depot-tab == 0: GhostButton {
+                        text: "Position hinzufügen …";
+                        clicked => { root.depot-add-position(); }
+                    }
+                    if root.depot-manual && root.depot-tab == 0 && PositionHistory.selected >= 0: GhostButton {
+                        text: "Position bearbeiten …";
+                        clicked => { root.depot-edit-position(PositionHistory.selected); }
+                    }
+                    if root.depot-manual && root.depot-tab == 0 && PositionHistory.selected >= 0: GhostButton {
+                        text: "Position löschen …";
+                        clicked => { root.depot-delete-position(PositionHistory.selected); }
+                    }
+                    if root.depot-manual && root.depot-tab == 0: GhostButton {
+                        text: "Kurse übernehmen";
+                        clicked => { root.depot-refresh-prices(); }
+                    }
                     Rectangle { horizontal-stretch: 4; }
                     GhostButton { text: "Als CSV exportieren …"; enabled: !root.busy; clicked => { root.depot-export-csv(); } }
                 }
@@ -2694,6 +2723,7 @@ export component MainWindow inherits Window {
         HorizontalLayout {
             spacing: 8px;
             if !root.acct-edit: Button { text: "Offline-Konto …"; clicked => { root.acct-open = false; root.offline-new(); } }
+            if !root.acct-edit: Button { text: "Depot-Bestand …"; clicked => { root.acct-open = false; root.manual-depot-new(); } }
             if root.acct-edit: Button { text: root.acct-archived ? "Reaktivieren" : "Archivieren"; clicked => { root.account-archive(); } }
             if root.acct-edit && root.acct-archived: Button { text: root.acct-armed ? "Wirklich löschen?" : "Löschen"; clicked => { root.account-delete(); } }
             Rectangle { horizontal-stretch: 1; }
@@ -2741,6 +2771,15 @@ export component MainWindow inherits Window {
                 enabled: !root.offline-busy;
                 clicked => { root.offline-save(root.offline-name, root.offline-currency, root.offline-opening); }
             }
+        }
+    }
+
+    // ---- depot positions kept by hand (#867): a depot without a bank connection
+    if ManualDepotState.open: Dialog {
+        dialog-width: 460px;
+        ManualDepotPanel {
+            ink: Theme.text; muted: Theme.muted; negative: Theme.negative;
+            close() => { root.manual-depot-close(); }
         }
     }
 

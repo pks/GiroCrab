@@ -55,6 +55,8 @@ struct Ui {
     user_groups: Vec<UserGroup>,
     categories: Vec<Category>,
     tangible_ids: Vec<i64>,
+    /// Depots without a connection (#867); their positions are typed in.
+    manual_ids: Vec<i64>,
     /// Cached "Geplant" count; `None` = recompute on the next sidebar refresh.
     planned_count: Option<usize>,
     mandate_count: u32,
@@ -206,10 +208,12 @@ pub fn set_accounts_now(win: &MainWindow, vault: &Vault) {
     let accounts = vault.list_accounts().unwrap_or_default();
     let user_groups = vault.list_user_groups().unwrap_or_default();
     let tangible_ids = vault.list_tangible_account_ids().unwrap_or_default();
+    let manual_ids = vault.list_manual_depot_ids().unwrap_or_default();
     with_ui(|u| {
         u.accounts = accounts;
         u.user_groups = user_groups;
         u.tangible_ids = tangible_ids;
+        u.manual_ids = manual_ids;
     });
     render_sidebar(win);
 }
@@ -225,6 +229,7 @@ pub fn refresh_sidebar(win: &MainWindow, vault: &Arc<Vault>) {
         let user_groups = v.list_user_groups().map_err(|e| e.to_string());
         let categories = v.list_categories(None, None).map_err(|e| e.to_string());
         let tangible_ids = v.list_tangible_account_ids().map_err(|e| e.to_string());
+        let manual_ids = v.list_manual_depot_ids().map_err(|e| e.to_string());
         let planned_count = cached.or_else(|| v.list_recurring(Vec::new()).ok().map(|s| s.len()));
         let mandate_count = v.count_active_mandates().unwrap_or(0);
         let document_count = v
@@ -242,6 +247,7 @@ pub fn refresh_sidebar(win: &MainWindow, vault: &Arc<Vault>) {
                 keep(&mut u.user_groups, user_groups, &mut failed);
                 keep(&mut u.categories, categories, &mut failed);
                 keep(&mut u.tangible_ids, tangible_ids, &mut failed);
+                keep(&mut u.manual_ids, manual_ids, &mut failed);
                 u.planned_count = planned_count;
                 u.mandate_count = mandate_count;
                 u.document_count = document_count;
@@ -603,6 +609,8 @@ pub fn render_view(win: &MainWindow) {
             let today = portfolio::today_iso();
             let view = portfolio::depot_view(&data, period, &today, &cur_money, &date);
             let tab = DepotTab::from_index(win.get_depot_tab());
+            // A depot the user keeps by hand (#867) gets its position bar.
+            win.set_depot_manual(with_ui(|u| u.manual_ids.contains(&data.account.id)));
             // Unmasked rows of the active tab for "Als CSV exportieren …" (same order and period).
             crate::depot_export_ui::remember(
                 portfolio::depot_csv(
@@ -874,6 +882,7 @@ pub fn on_lock(win: &MainWindow) {
     });
     win.set_busy(false);
     win.set_view_mode(MODE_BOOKINGS);
+    win.set_depot_manual(false);
     win.set_side_selected("all".into());
     win.set_side_query(SharedString::new());
     win.set_selected_fetched(SharedString::new());
@@ -1316,6 +1325,78 @@ fn load_rules(win: &MainWindow, vault: &Arc<Vault>, select: Option<i64>, status:
     });
 }
 
+/// The depot on screen: its account and the ISINs of the position rows, in table order (#867).
+fn shown_depot() -> Option<(i64, Vec<String>)> {
+    with_ui(|u| {
+        let d = u.depot.as_ref()?;
+        Some((
+            d.account.id,
+            portfolio::sorted_positions(d)
+                .iter()
+                .map(|(h, _)| h.isin.clone())
+                .collect(),
+        ))
+    })
+}
+
+/// The bar above the positions of a depot kept by hand (#867).
+fn wire_manual_depot(win: &MainWindow, slot: &VaultSlot) {
+    let weak = win.as_weak();
+    win.on_manual_depot_new(move || {
+        if let Some(win) = weak.upgrade() {
+            crate::manual_depot_ui::open_new_depot(&win);
+        }
+    });
+
+    let weak = win.as_weak();
+    win.on_depot_add_position(move || {
+        let Some(win) = weak.upgrade() else { return };
+        let Some((id, _)) = shown_depot() else { return };
+        if !with_ui(|u| u.manual_ids.contains(&id)) {
+            return;
+        }
+        crate::manual_depot_ui::open_position(&win, id, None);
+    });
+
+    let (weak, edit_slot) = (win.as_weak(), slot.clone());
+    win.on_depot_edit_position(move |row| {
+        let (Some(win), Some(v)) = (weak.upgrade(), vault_of(&edit_slot)) else {
+            return;
+        };
+        let Some((id, rows)) = shown_depot() else {
+            return;
+        };
+        let Some(isin) = rows.get(row as usize).cloned() else {
+            return;
+        };
+        let Ok(positions) = v.list_manual_positions(id) else {
+            return;
+        };
+        let position = positions.into_iter().find(|p| p.isin == isin);
+        crate::manual_depot_ui::open_position(&win, id, position);
+    });
+
+    let weak = win.as_weak();
+    win.on_depot_delete_position(move |row| {
+        let Some(win) = weak.upgrade() else { return };
+        let Some((id, rows)) = shown_depot() else {
+            return;
+        };
+        let Some(isin) = rows.get(row as usize).cloned() else {
+            return;
+        };
+        crate::manual_depot_ui::open_delete(&win, id, isin);
+    });
+
+    let weak = win.as_weak();
+    win.on_manual_depot_close(move || {
+        if let Some(win) = weak.upgrade() {
+            crate::manual_depot_ui::reset(&win);
+            win.invoke_refocus();
+        }
+    });
+}
+
 fn wire_rules(win: &MainWindow, slot: &VaultSlot) {
     let (weak, slot2) = (win.as_weak(), slot.clone());
     win.on_rules_request(move || {
@@ -1547,6 +1628,7 @@ pub fn wire(win: &MainWindow, vault: VaultSlot) {
     });
 
     wire_documents(win, &vault);
+    wire_manual_depot(win, &vault);
     wire_rules(win, &vault);
     crate::tags_ui::wire(win, vault.clone());
     crate::groups_ui::wire(win, vault.clone());

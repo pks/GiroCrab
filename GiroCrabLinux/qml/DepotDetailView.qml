@@ -40,9 +40,10 @@ AssetAccountFrame {
         const c = a ? AppModel.connections.find(x => x.id === a.connection_id) : null
         return c && c.last_sync_unix ? c.last_sync_unix : 0
     }
-    /// Anything that can change what the depot shows reloads it: its value, a sync, a classification, the vault.
+    /// Anything that can change what the depot shows reloads it: its value, a sync, a classification, the vault,
+    /// a hand-entered position (#867).
     readonly property string loadKey: account ? [account.id, account.balance_cents, account.balance_date, AssetClassification.version,
-                                                 syncStamp, AppModel.vaultGeneration].join("-") : ""
+                                                 syncStamp, AppModel.vaultGeneration, ManualDepot.revision].join("-") : ""
     onLoadKeyChanged: Qt.callLater(reload)
     property int generation: 0
     function reload() {
@@ -151,6 +152,8 @@ AssetAccountFrame {
         onFilterRequested: keys => dv.compositionFilter = keys
     }
 
+    readonly property bool isManualDepot: ManualDepot.isManual(account ? account.id : -1)
+
     // MARK: content
     // ContentUnavailableView „Depot konnte nicht geladen werden“
     ColumnLayout {
@@ -170,7 +173,23 @@ AssetAccountFrame {
         visible: dv.loaded && DepotState.depotTab === "positions" && dv.assets.length === 0
         Layout.topMargin: 30
         symbol: "chart.line.uptrend.xyaxis"; title: qsTr("Keine Positionen")
-        message: qsTr("Positionen kommen mit dem nächsten Abruf. Wertpapiergeschäfte stehen unter „Aktivitäten“, Geldbewegungen als Buchungen im Verrechnungskonto.")
+        message: dv.isManualDepot
+                 ? qsTr("Noch keine Position. „Position hinzufügen …“ trägt ISIN und Stückzahl ein.")
+                 : qsTr("Positionen kommen mit dem nächsten Abruf. Wertpapiergeschäfte stehen unter „Aktivitäten“, Geldbewegungen als Buchungen im Verrechnungskonto.")
+    }
+    // A depot without a connection (#867): positions are typed, their price comes from the depot
+    // that reports the same ISIN. ManualDepotSheets.qml holds the dialogs.
+    RowLayout {
+        visible: dv.isManualDepot && DepotState.depotTab === "positions"
+        Layout.fillWidth: true
+        Layout.leftMargin: 4
+        spacing: 12
+        Button { text: qsTr("Position hinzufügen …"); onClicked: ManualDepot.openEditor(dv.account.id, null) }
+        Button { text: qsTr("Kurse übernehmen"); enabled: !ManualDepot.refreshing
+                onClicked: ManualDepot.refreshPrices() }
+        Item { Layout.fillWidth: true }
+        Text { text: qsTr("Der Kurs kommt aus dem Depot mit derselben ISIN")
+               font.pixelSize: Theme.caption; color: Theme.secondary; elide: Text.ElideRight }
     }
     readonly property var positions: loaded ? DepotMetrics.makePositions(assets) : []
     readonly property var shownPositions: DepotMetrics.sortedPositions(
@@ -188,6 +207,11 @@ AssetAccountFrame {
         sort: dv.sort
         wide: dv.wide
         currency: dv.currency
+        rowActions: dv.isManualDepot ? p => [
+            { title: qsTr("Position bearbeiten …"), action: () => ManualDepot.openEditor(dv.account.id, p.holding) },
+            { separator: true },
+            { title: qsTr("Position löschen …"), action: () => ManualDepot.openDelete(dv.account.id, p.holding) },
+        ] : null
         onSortRequested: s => dv.sort = s
         onCopyAll: AppModel.copyToClipboard(dv.positions.map(p => DepotMetrics.clipboardLine(p.holding, dv.currency)).join("\n"))
         historyAvailable: p => !!dv.heldHistory[p.id]
